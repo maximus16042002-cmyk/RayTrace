@@ -14,6 +14,7 @@ import { paths } from './paths.mjs';
 import { call } from './api.mjs';
 import { claimWarnings } from './claim-warnings.mjs';
 import { safeOneLine as oneLine } from './text-safe.mjs';
+import { redactCommandSecrets } from '../proxy/redact.mjs';
 
 const SANDBOX = /^rtp-[a-f0-9]{32}$/;
 export const MARKER = '<!-- raytrace-report -->';
@@ -101,8 +102,13 @@ const URL_EMPTY_USER = /(\b[a-z][a-z0-9+.-]*:\/\/:)(?!\[REDACTED|\$)[^\s@/]{8,}(
 
 /** The text with anything that looks like a secret replaced, and how many were. */
 export function redactSecrets(text) {
-  let count = 0;
-  let out = String(text ?? '');
+  // First the stored trace's per-command rules (a program's own password flag,
+  // a secret given as an operand), so the report never shows a command's
+  // secret that the trace hides. They write the report's own marker, and the
+  // patterns below skip anything already `[REDACTED`.
+  const command = redactCommandSecrets(text, { mark: () => '[REDACTED]' });
+  let count = command.count;
+  let out = command.text;
   for (const pattern of SECRETS) out = out.replace(pattern, () => { count += 1; return '[REDACTED]'; });
   out = out.replace(NAMED_SECRET, (_, name) => { count += 1; return `${name}[REDACTED]`; });
   out = out.replace(FLAG_SECRET, (_, name) => { count += 1; return `${name}[REDACTED]`; });

@@ -516,7 +516,7 @@ const programOf = (word) => {
  * archive and `smbclient -U user%password` passwords, and the value of a
  * `Cookie:` header on curl. Scanned linearly; a value is masked, never a flag.
  */
-function redactFlagSecrets(text, bump) {
+function redactFlagSecrets(text, bump, mark = marker) {
   const n = text.length;
   const CODE_SPACE = (c) => c === 32 || c === 9 || c === 10 || c === 13;
   const CODE_QUOTE = (c) => c === 34 || c === 39 || c === 96;
@@ -654,7 +654,7 @@ function redactFlagSecrets(text, bump) {
   let outCursor = 0;
   for (const [start, end] of found) {
     bump('secret');
-    out += text.slice(outCursor, start) + marker('secret');
+    out += text.slice(outCursor, start) + mark('secret');
     outCursor = end;
   }
   return out + text.slice(outCursor);
@@ -712,7 +712,7 @@ const POSITIONAL_SECRETS = [
  * and quotes (so a JSON-wrapped command reads like a bare one), commands on
  * `;`, `|`, `&` and newlines. One pass; each command's words are read once.
  */
-function redactPositionalSecrets(text, bump) {
+function redactPositionalSecrets(text, bump, mark = marker) {
   const n = text.length;
   const found = [];
   let words = [];
@@ -778,7 +778,7 @@ function redactPositionalSecrets(text, bump) {
         if (index >= positional.length) continue;
         const [start, end] = words[positional[index]];
         const value = text.slice(start, end);
-        if (end - start < 6 || MARKER.test(value) || REFERENCE.test(value) || PLACEHOLDER.test(value)) continue;
+        if (end - start < 6 || value.startsWith('[REDACTED') || MARKER.test(value) || REFERENCE.test(value) || PLACEHOLDER.test(value)) continue;
         found.push([start, end]);
       }
     }
@@ -808,7 +808,7 @@ function redactPositionalSecrets(text, bump) {
   let outCursor = 0;
   for (const [start, end] of found) {
     bump('secret');
-    out += text.slice(outCursor, start) + marker('secret');
+    out += text.slice(outCursor, start) + mark('secret');
     outCursor = end;
   }
   return out + text.slice(outCursor);
@@ -1071,6 +1071,21 @@ const defaultRedactor = createRedactor();
  * Redacts secrets in one string with the default rules.
  * Returns `{ text, count, counts }`, counts keyed by secret type.
  */
+/**
+ * Only the command-structure rules: a program's own password flag
+ * (`keytool -storepass`, `zip -P`, `smbclient -U user%pw`) and a secret given
+ * as an operand (`git config github.token VALUE`, `htpasswd -b … PW`). The
+ * pull-request report keeps its own pattern list (src/report.mjs) and runs
+ * these too, so a command whose secret the trace masks is masked there as well.
+ */
+export function redactCommandSecrets(text, { mark = marker } = {}) {
+  let count = 0;
+  const bump = () => { count += 1; };
+  let out = redactFlagSecrets(String(text ?? ''), bump, mark);
+  out = redactPositionalSecrets(out, bump, mark);
+  return { text: out, count };
+}
+
 export function redact(text, options) {
   return (options ? createRedactor(options) : defaultRedactor).redact(text);
 }
