@@ -713,7 +713,9 @@ const POSITIONAL_SECRETS = [
  */
 const STDIN_SECRET_FLAG = /^--(?:password|passwd|token|secret)-stdin$|^--stdin-(?:password|token)$|^--with-token$/;
 const STDIN_PROGRAMS = /^(?:echo|printf|sudo|chpasswd|passwd|htpasswd|gpg2?|openssl|docker|podman|wrangler|cryptsetup|vault)$/;
-function readsSecretFromStdin(words) {
+function readsSecretFromStdin(grouped) {
+  // A quoted `sh -c "docker login --password-stdin"` is one grouped word here.
+  const words = grouped.flatMap((w) => w.split(/\s+/));
   if (words.some((w) => STDIN_SECRET_FLAG.test(w))) return 'secret';
   // The program and at most two wrappers before it (`sudo env docker …`):
   // each look reads the rest of the command once, so the scan stays linear.
@@ -780,6 +782,12 @@ function printedWords(text, words) {
 function redactPositionalSecrets(text, bump) {
   const n = text.length;
   const found = [];
+  // Two passes over the same words. The positional pass groups a quoted
+  // argument only after a positional program, as before, so a command quoted
+  // inside `sh -c "…"` or `echo "…" >> file` is still read word by word. The
+  // stdin pass groups one after echo/printf and the stdin readers, so a fed
+  // value holding `;` or `|` stays one value.
+  const scan = (stdinPass) => {
   let words = [];
   let wordStart = -1;
   const isBoundary = (c, i) => c === 32 || c === 9 || c === 34 || c === 39 || c === 96
@@ -816,7 +824,7 @@ function redactPositionalSecrets(text, bump) {
     words.push([start, end]);
     if (!programSeen) {
       const name = programOf(text.slice(start, end));
-      programSeen = STDIN_PROGRAMS.test(name) || POSITIONAL_SECRETS.some((h) => h.programs.test(name));
+      programSeen = stdinPass ? STDIN_PROGRAMS.test(name) : POSITIONAL_SECRETS.some((h) => h.programs.test(name));
     }
   };
   // A value fed to a command that reads a secret from stdin: what the command
@@ -838,7 +846,7 @@ function redactPositionalSecrets(text, bump) {
     const fedBy = printed;
     printed = null;
     const texts = words.map(([start, end]) => text.slice(start, end));
-    const kind = readsSecretFromStdin(texts);
+    const kind = stdinPass ? readsSecretFromStdin(texts) : null;
     if (kind) {
       for (const span of fedBy ?? []) maskFed(span, kind);
       texts.forEach((w, k) => {
@@ -846,7 +854,8 @@ function redactPositionalSecrets(text, bump) {
         else if (w.startsWith('<<<') && w.length > 3) maskFed([words[k][0] + 3, words[k][1]], kind);
       });
     }
-    if (pipe) printed = printedWords(text, words);
+    if (pipe && stdinPass) printed = printedWords(text, words);
+    if (stdinPass) { words = []; return; }
     let handler = null;
     let at = 0;
     for (; at < words.length && !handler; at += 1) {
@@ -893,6 +902,9 @@ function redactPositionalSecrets(text, bump) {
     }
     if (wordStart < 0) wordStart = i;
   }
+  };
+  scan(false);
+  scan(true);
   if (!found.length) return text;
   found.sort((a, b) => a[0] - b[0]);
   let out = '';

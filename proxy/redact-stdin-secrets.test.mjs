@@ -31,7 +31,27 @@ const LEAKS = [
   ['after another command', `cd app && echo ${PW} | docker login --password-stdin && docker push x`, PW],
   ['quoted value holding ; and |', `echo "a;b|${PW}" | docker login --password-stdin`, PW],
   ['JSON-wrapped', JSON.stringify({ command: `echo "${PW}" | docker login -u bob --password-stdin` }), PW],
+  ['reader inside sudo sh -c "…"', `echo "${PW}" | sudo sh -c "docker login --password-stdin"`, PW],
+  ['pipeline inside sh -c "…"', `sh -c "echo ${PW} | docker login --password-stdin"`, PW],
 ];
+
+// Review on #608: grouping a quoted argument after echo/sudo/docker must not
+// hide a positional secret inside it (#594 masks these on main).
+const QUOTED_COMMANDS = [
+  `sudo sh -c "npm config set //reg.example/:_authToken ${PW}"`,
+  `docker exec app sh -c "git config --global github.token ${PW}"`,
+  `echo "aws configure set aws_secret_access_key ${PW}" >> setup.sh`,
+  `podman run img sh -c "htpasswd -b f admin ${PW}"`,
+  `openssl version && sudo bash -c 'rclone config update nas pass ${PW}'`,
+];
+
+for (const input of QUOTED_COMMANDS) {
+  test(`still masks a positional secret quoted after a stdin program: ${input.slice(0, 40)}`, () => {
+    const out = redact(input);
+    assert.ok(!out.text.includes(PW), out.text);
+    assert.equal(out.count, 1);
+  });
+}
 
 for (const [name, input, secret] of LEAKS) {
   test(`masks what is fed on stdin: ${name}`, () => {
