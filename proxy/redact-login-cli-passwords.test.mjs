@@ -60,6 +60,28 @@ test('keeps the option name, the user and the rest of the command', () => {
     'cd infra && cf login -u bob -p [REDACTED:secret] && cf push -p ./dist');
 });
 
+// A new program here groups its quoted arguments; a command quoted inside
+// one must still be scanned, as on main (the same check #608 was reviewed for).
+const QUOTED_COMMANDS = [
+  `cf ssh app -c "npm config set //reg.example/:_authToken ${PW}"`,
+  `mc admin config set s "git config github.token ${PW}"`,
+  `nmcli con up office && sh -c "aws configure set aws_secret_access_key ${PW}"`,
+  JSON.stringify({ cmd: `cf ssh app -c "git config github.token ${PW}"` }),
+];
+
+for (const input of QUOTED_COMMANDS) {
+  test(`still masks a positional secret quoted after a new program: ${input.slice(0, 40)}`, () => {
+    const out = redact(input);
+    assert.ok(!out.text.includes(PW), out.text);
+    assert.equal(out.count, 1);
+  });
+}
+
+test('a quoted password after a new program is one value, counted once', () => {
+  assert.equal(redact(`net use \\\\srv\\share "a;b ${PW}" /user:bob`).text, 'net use \\\\srv\\share "[REDACTED:secret]" /user:bob');
+  assert.equal(redact(`sqlplus "scott/${PW}@db"`).count, 1);
+});
+
 // Same programs, nothing secret: unchanged.
 const READABLE = [
   'cf push app -p ./dist',
@@ -107,7 +129,7 @@ test('masking is idempotent and counted once per password', () => {
 });
 
 test('long lines stay fast', () => {
-  for (const line of ['net user ' + 'a '.repeat(60000), 'xfreerdp ' + '/p:x '.repeat(60000), 'nmcli ' + 'password '.repeat(60000)]) {
+  for (const line of ['net user ' + 'a '.repeat(60000), 'xfreerdp ' + '/p:x '.repeat(60000), 'nmcli ' + 'password '.repeat(60000), 'cf ssh a -c ' + '"x y" '.repeat(40000)]) {
     const started = process.hrtime.bigint();
     redact(line);
     assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 2000, line.slice(0, 20));

@@ -768,8 +768,27 @@ const POSITIONAL_SECRETS = [
  * `;`, `|`, `&` and newlines. One pass; each command's words are read once.
  */
 function redactPositionalSecrets(text, bump) {
+  const found = positionalSecretSpans(text);
+  if (!found.length) return text;
+  found.sort((a, b) => a[0] - b[0]);
+  let out = '';
+  let outCursor = 0;
+  for (const [start, end] of found) {
+    if (start < outCursor) continue;
+    bump('secret');
+    out += text.slice(outCursor, start) + marker('secret');
+    outCursor = end;
+  }
+  return out + text.slice(outCursor);
+}
+
+/** The [start, end] spans redactPositionalSecrets masks. */
+function positionalSecretSpans(text) {
   const n = text.length;
   const found = [];
+  // Quoted arguments read as one word. A command quoted inside one
+  // (`cf ssh app -c "npm config set …"`) is scanned on its own afterwards.
+  const grouped = [];
   let words = [];
   let wordStart = -1;
   const isBoundary = (c, i) => c === 32 || c === 9 || c === 34 || c === 39 || c === 96
@@ -851,6 +870,7 @@ function redactPositionalSecrets(text, bump) {
       const quoted = quotedEnd(i);
       if (quoted) {
         pushWord(quoted.start, quoted.end);
+        if (quoted.end - quoted.start > 6) grouped.push([quoted.start, quoted.end]);
         i = quoted.next - 1;
         continue;
       }
@@ -863,16 +883,10 @@ function redactPositionalSecrets(text, bump) {
     }
     if (wordStart < 0) wordStart = i;
   }
-  if (!found.length) return text;
-  found.sort((a, b) => a[0] - b[0]);
-  let out = '';
-  let outCursor = 0;
-  for (const [start, end] of found) {
-    bump('secret');
-    out += text.slice(outCursor, start) + marker('secret');
-    outCursor = end;
+  for (const [from, to] of grouped) {
+    for (const [a, b] of positionalSecretSpans(text.slice(from, to))) found.push([from + a, from + b]);
   }
-  return out + text.slice(outCursor);
+  return found;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
