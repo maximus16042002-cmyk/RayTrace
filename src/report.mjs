@@ -50,7 +50,7 @@ const SECRETS = [
   /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
   /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // SendGrid API key
   /\bdo[opr]_v1_[a-f0-9]{64}\b/g, // DigitalOcean token
-  /\bdp\.(?:st|ct|sa|pt|scim)\.(?:[a-z0-9_-]+\.)?[A-Za-z0-9_-]{24,}\b/g, // Doppler token
+  /\bdp\.(?:st|ct|sa|pt|scim|audit)\.(?:[a-z0-9_-]+\.)?[A-Za-z0-9_-]{24,}\b/g, // Doppler token
   /\bglsa_[A-Za-z0-9]{32}_[a-f0-9]{8}\b/g, // Grafana service account token
   /\blin_api_[A-Za-z0-9]{32,}\b/g, // Linear API key
   /\bsbp_[a-f0-9]{40}\b/g, // Supabase CLI/personal token
@@ -58,6 +58,9 @@ const SECRETS = [
   /\bPMAK-[a-fA-F0-9]{24}-[a-fA-F0-9]{34}\b/g, // Postman API key
   /\bdapi[a-f0-9]{32}(?:-\d+)?\b/g, // Databricks PAT
   /\bpplx-[A-Za-z0-9]{40,}\b/g, // Perplexity API key
+  /\bpul-[a-f0-9]{40}\b/g, // Pulumi access token
+  /\bNRAK-[A-Z0-9]{27}\b/g, // New Relic user key
+  /\bHRKU-AA[A-Za-z0-9_-]{58}(?![A-Za-z0-9_-])/g, // Heroku API key (HRKU- format)
   /\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9_.-]{32,}\b/g, // PlanetScale token
   /\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b/g, // Shopify access token
   /\bgsk_[A-Za-z0-9]{48,}\b/g, // Groq API key
@@ -70,7 +73,7 @@ const SECRETS = [
   /(?:\b|(?<=telegram\.org\/(?:file\/)?bot))\d{5,16}:A[A-Za-z0-9_-]{34}(?![A-Za-z0-9_-])/g, // Telegram bot token, also in the Bot API URL
   /https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{60,}/g, // Discord webhook URL
   /\bya29\.[A-Za-z0-9_-]{30,}/g, // Google OAuth access token
-  /\bATATT3xFfGF0[A-Za-z0-9_-]{30,}\b/g, // Atlassian API token
+  /\bATATT3xFfGF0[A-Za-z0-9_-]{30,}(?:=[A-Fa-f0-9]{8})?\b/g, // Atlassian API token, with its =checksum tail (#702)
   /\bfigd_[A-Za-z0-9_-]{32,}\b/g, // Figma personal access token
   /\bpcsk_[A-Za-z0-9_-]{32,}\b/g, // Pinecone API key
   /\brnd_[A-Za-z0-9]{24,}\b/g, // Render API key
