@@ -119,6 +119,8 @@ const AUTH_COMMAND = /(?:^|[|;&("'`]\s*)(?:(?:sudo(?:\s+-\S{1,40}){0,8}|time|env
 const AUTH_HEADER = /((?:\bAuthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?)(?:Bearer|Basic|Token|Bot)\s+)(?!\[REDACTED|\$)[A-Za-z0-9._~+/=-]{8,}/gi;
 // A Cookie header's value is a `; `-separated list of pairs: mask the whole
 // value. Set-Cookie keeps its first pair masked and its attributes readable.
+// A ~/.pgpass line's password, the fifth field (#724); same shape as proxy/redact.mjs.
+const PGPASS_PASSWORD = /((?:^|(?<=\\[nr]|"))(?:[^\s:\\"]+):(?:\d{1,5}|\*):(?:[^\s:\\]|\\:)*:(?:[^\s:\\]|\\:)*:)(?!\[REDACTED)((?:\\[:\\]|[^\s:\\"])+)(?=[ \t]*(?:$|\\[nr]|"))/gm;
 const COOKIE_SECRET = /((?<![\w-])Cookie(?:\\*["'])?\s*:\s*(?:\\*["'])?)([^\r\n"'\\]{8,})/gi;
 const SET_COOKIE_SECRET = /(\bSet-Cookie(?:\\*["'])?\s*:\s*(?:\\*["'])?[^=;\s"'\\]+=)([^;\r\n"'\\]{8,})/gi;
 const REDIS_AUTH = /(?<=\bredis-cli\s+-a\s+["']?)(?!\[REDACTED|\$|-)[^\s"'&]{8,}/gi;
@@ -232,6 +234,7 @@ export function redactSecrets(text) {
   }
   out = out.replace(AWS_CONFIG_SECRET, () => { count += 1; return '[REDACTED]'; });
   out = out.replace(URL_PASSWORD, (_, prefix) => { count += 1; return `${prefix}[REDACTED]`; });
+  out = out.replace(PGPASS_PASSWORD, (_, prefix) => { count += 1; return `${prefix}[REDACTED]`; });
   out = out.replace(OPENSSL_PASS_FLAG, (_, prefix) => { count += 1; return `${prefix}[REDACTED]`; });
   out = out.replace(REGISTRY_AUTH_TOKEN, (_, prefix) => { count += 1; return `${prefix}[REDACTED]`; });
   out = out.replace(CLI_SECRET_VALUE, (_, prefix) => { count += 1; return `${prefix}[REDACTED]`; });

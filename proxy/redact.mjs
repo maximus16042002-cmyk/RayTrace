@@ -73,6 +73,15 @@ export const DEFAULT_RULES = [
     group: 2,
     test: (value) => !/^\$/.test(value),
   },
+  // A ~/.pgpass line, `host:port:database:user:password` (`*` allowed in the
+  // first four, `\:` escapes a colon), alone on its line. Newlines may arrive
+  // JSON-escaped, and a line may open or close a JSON string. The port field
+  // keeps /etc/passwd rows (`root:x:0:...`) out (#724).
+  {
+    type: 'pgpass_password',
+    pattern: /((?:^|(?<=\\[nr]|"))(?:[^\s:\\"]+):(?:\d{1,5}|\*):(?:[^\s:\\]|\\:)*:(?:[^\s:\\]|\\:)*:)((?:\\[:\\]|[^\s:\\"])+)(?=[ \t]*(?:$|\\[nr]|"))/gm,
+    group: 2,
+  },
   // Docker's config.json stores registry logins as base64("user:password").
   {
     type: 'docker_auth',
