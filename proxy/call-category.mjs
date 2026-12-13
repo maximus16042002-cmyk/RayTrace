@@ -265,6 +265,24 @@ function scriptCategory(name) {
   return null;
 }
 
+// Launchers that run a command or a project script: `uv run pytest`, `hatch run test`.
+const LAUNCHERS = set('uv poetry pdm bundle pipenv hatch rye');
+const LAUNCHER_VALUE_FLAGS = new Set(['--with', '--with-requirements', '--from', '--directory', '--project', '--python',
+  '--env-file', '--extra', '--group', '-p', '-e', '-n', '--name', '--prefix', '-C', '--override']);
+/** The command after a launcher's `run`/`exec` and its own flags. */
+function launched(args) {
+  let i = args.findIndex((arg) => arg === 'run' || arg === 'exec') + 1;
+  while (i < args.length && args[i].startsWith('-')) {
+    if (args[i] === '--') { i += 1; break; }
+    i += !args[i].includes('=') && LAUNCHER_VALUE_FLAGS.has(args[i]) ? 2 : 1;
+  }
+  return args.slice(i);
+}
+const SUBCOMMAND_TOOLS = set('swift mix flutter dart sbt stack cabal bazel bazelisk rails rake composer zig');
+const TOOL_TEST = set('test spec testOnly analyze');
+const TOOL_BUILD = set('build compile assemble package pub deps.get deps.compile release');
+const TOOL_RUN = set('run exec server s serve console c phx.server');
+
 const VAGUE = Symbol('vague'); // a real program no rule places
 const QUIETLY = Symbol('quiet'); // nothing worth a category
 const has = (args, ...flags) => args.some((arg) => flags.includes(arg));
@@ -515,13 +533,33 @@ function programCategory(words) {
     return program === 'npm' ? VAGUE : scriptCategory(pkgSub) ?? VAGUE;
   }
   if (program === 'pip' || program === 'pip3') return ['install', 'uninstall', 'download', 'wheel'].includes(sub) ? 'build' : ['list', 'show', 'freeze'].includes(sub) ? 'read' : VAGUE;
-  if (['uv', 'poetry', 'pdm', 'bundle'].includes(program)) {
-    if (sub === 'run' || sub === 'exec') { const rest = afterPlain(args); return rest.length ? programCategory(rest) : VAGUE; }
+  if (LAUNCHERS.has(program) || (program === 'conda' && sub === 'run')) {
+    if (sub === 'run' || sub === 'exec') {
+      const rest = launched(args);
+      if (!rest.length) return VAGUE;
+      // `hatch run test`, `pdm run lint`: a lone word may name the project's script (#726).
+      return (rest.length === 1 && /^[\w:-]+$/.test(rest[0]) ? scriptCategory(rest[0]) : null) ?? programCategory(rest);
+    }
     return INSTALL_VERBS.has(sub) || ['pip', 'venv', 'build'].includes(sub) ? 'build' : VAGUE;
   }
+  // Programs whose own subcommand says what runs, as test-claims' TEST_SUBCOMMAND
+  // does (#726): `swift test`, `mix compile`, `bazel run //app`, `zig build test`.
+  if (SUBCOMMAND_TOOLS.has(program)) {
+    const verb = program === 'zig' && sub === 'build' && args.includes('test') ? 'test' : sub;
+    if (program === 'composer' && (verb === 'run' || verb === 'run-script')) return scriptCategory(firstPlain(afterPlain(args)) ?? '') ?? VAGUE;
+    if (TOOL_TEST.has(verb)) return 'test';
+    if (TOOL_BUILD.has(verb)) return 'build';
+    if (TOOL_RUN.has(verb)) return 'run';
+    // `composer install` and friends are placed by the installer rule below;
+    // a bare `swift script.swift` still runs it.
+    if (program === 'swift') return 'run';
+    if (program !== 'composer') return VAGUE;
+  }
+  // Laravel's `php artisan test` runs the test suite; other artisan commands run as before.
+  if (program === 'php' && /(?:^|[\\/])artisan$/.test(args[0] ?? '') && args[1] === 'test') return 'test';
   if (INSTALLERS.has(program)) return INSTALL_VERBS.has(sub) ? 'build' : ['list', 'search', 'info', 'show'].includes(sub) ? 'search' : VAGUE;
   if (program === 'cargo') {
-    if (['test', 'clippy', 'check', 'bench'].includes(sub)) return 'test';
+    if (['test', 'clippy', 'check', 'bench', 'nextest'].includes(sub)) return 'test';
     if (sub === 'fmt') return has(args, '--check') ? 'test' : 'edit';
     if (['build', 'install', 'add', 'remove', 'fetch', 'update', 'doc'].includes(sub)) return 'build';
     return sub === 'run' ? 'run' : VAGUE;
