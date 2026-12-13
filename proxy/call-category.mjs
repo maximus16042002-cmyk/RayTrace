@@ -257,6 +257,9 @@ const SCRIPT_PATH = /[\\/]|\.(sh|bash|py|js|mjs|cjs|ts|rb|pl|php|ps1|bat|cmd)$/i
 
 /** A package script or make target by its name; null when the name does not say. */
 function scriptCategory(name) {
+  // `lint:fix` starts with `lint`, so the fixing names are read first or the
+  // edit rule below never sees them (#705).
+  if (/^(lint|check|style)[:-]fix\b/i.test(name)) return 'edit';
   if (/^(test|tests|spec|e2e|lint|typecheck|type-check|check|verify|tsc|ci|format:check|fmt:check)\b/i.test(name)) return 'test';
   if (/^(lint:fix|format|fmt|fix)\b/i.test(name)) return 'edit';
   if (/^(build|compile|bundle|dist|prepare|generate|codegen|all|install|release)\b/i.test(name)) return 'build';
@@ -291,6 +294,19 @@ const afterPlain = (args, valued = null) => {
   const list = valued ? stripFlags(args, valued) : args;
   const index = list.findIndex((arg) => !arg.startsWith('-') && !/^\w+=/.test(arg));
   return index < 0 ? [] : list.slice(index + 1);
+};
+
+/** The words from the first plain one on, flags included: the command a
+ * package manager hands to a binary keeps its own flags (`yarn eslint --fix`). */
+const fromPlain = (args, valued) => {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--') return args.slice(i + 1);
+    if (arg.startsWith('-')) { if (!arg.includes('=') && valued.has(arg)) i += 1; continue; }
+    if (/^\w+=/.test(arg)) continue;
+    return args.slice(i);
+  }
+  return [];
 };
 
 /** Shell words, honouring single and double quotes. */
@@ -512,7 +528,11 @@ function programCategory(words) {
     if (program === 'npm' && ['pack', 'publish', 'unpublish', 'deprecate', 'dist-tag', 'owner', 'access', 'hook',
       'init', 'version', 'set', 'login', 'logout', 'adduser', 'token', 'team', 'org', 'star', 'unstar'].includes(pkgSub)) return 'write';
     if (program === 'bun' && SCRIPT_PATH.test(pkgSub)) return 'run';
-    return program === 'npm' ? VAGUE : scriptCategory(pkgSub) ?? VAGUE;
+    if (program === 'npm') return VAGUE;
+    // With no script of that name, pnpm, yarn and bun run the local binary
+    // (`pnpm vitest run` is node_modules/.bin/vitest), so place it as that
+    // program, as `pnpm exec` already is (#705).
+    return scriptCategory(pkgSub) ?? programCategory(fromPlain(args, pkgFlags));
   }
   if (program === 'pip' || program === 'pip3') return ['install', 'uninstall', 'download', 'wheel'].includes(sub) ? 'build' : ['list', 'show', 'freeze'].includes(sub) ? 'read' : VAGUE;
   if (['uv', 'poetry', 'pdm', 'bundle'].includes(program)) {
