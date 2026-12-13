@@ -10,6 +10,7 @@
  * costs a small fraction of what re-summarizing full context would.
  */
 import { digest, textOf, outcome, evidenceFor } from './experiment-engine.mjs';
+import { SHELL_TOOLS } from './call-category.mjs';
 
 // gpt-oss-120b is a reasoning model: through the Responses API its hidden
 // reasoning tokens count against max_output_tokens same as the visible
@@ -202,7 +203,6 @@ export function formatLocalSummary(completion, model) {
   };
 }
 
-const SHELL_TOOLS = /^(bash|shell|shell_command|exec_command|local_shell|container\.exec|unified_exec|run_terminal_cmd|run_command|execute_command)$/i;
 
 /** Deterministic rules-only summary with no model call, built from tool calls,
  * error lines, exit codes, and touched files (inspired by call-assessment.mjs rulesOnly). */
@@ -212,7 +212,7 @@ export function rulesOnlySummary(entry, exchangeId, ownResults = []) {
   const tools = [...new Set(items.map((item) => item.from).filter(Boolean))];
   const failedItem = items.find((item) =>
     SHELL_TOOLS.test(item.from || '')
-    && (ERROR_LINE.test(item.excerpt || '') || /\bexit\s+[1-9]\d*/i.test(item.excerpt || '')));
+    && (ERROR_LINE.test(item.excerpt || '') || /\bexit(?: code:?| status:?)?\s+[1-9]\d*/i.test(item.excerpt || '')));
   const fileMatch = items
     .map((item) => (item.excerpt || '').match(/(?:[\w./-]+\.(?:mjs|js|ts|tsx|jsx|py|go|rs|java|json|md|sql|sh|yml|yaml))/))
     .find(Boolean);
